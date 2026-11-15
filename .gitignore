@@ -15,6 +15,9 @@ Release/
 .settings/
 *.launch.bak
 
+# Ignore compiled binaries, under .../build
+build/
+
 # OS clutter
 .DS_Store
 Thumbs.db
