@@ -1,0 +1,22 @@
+# STM32CubeIDE build output
+Debug/
+Release/
+*.elf
+*.bin
+*.hex
+*.map
+*.list
+*.su
+*.cyclo
+*.d
+*.o
+
+# STM32CubeIDE local/user files (keep .project, .cproject, .mxproject and the .ioc file)
+.settings/
+*.launch.bak
+
+# OS clutter
+.DS_Store
+Thumbs.db
+*.swp
+
