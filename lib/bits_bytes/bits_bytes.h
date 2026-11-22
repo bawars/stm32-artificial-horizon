@@ -5,9 +5,10 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-bool set_bit(uint8_t *byte, size_t bit_index);
+bool bit_set(uint8_t *byte, size_t bit_index);
 
-bool clear_bit(uint8_t *byte, size_t bit_index);
+bool bit_clear(uint8_t *byte, size_t bit_index);
 
+int16_t bytes_to_int16(uint8_t high_byte, uint8_t low_byte);
 
 #endif

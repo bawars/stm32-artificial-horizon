@@ -30,8 +30,8 @@ int16_t bytes_to_int16(uint8_t high_byte, uint8_t low_byte)
   }
 
 
-bool set_bit(uint8_t *byte, size_t bit_index)
-	// set_bit() sets the specified bit (bit_index) to a 1
+bool bit_set(uint8_t *byte, size_t bit_index)
+	// bit_set() sets the specified bit (bit_index) to a 1
 	// input: *byte, a pointer to an 8-bit adress
 	// output: bool
 {
@@ -43,8 +43,8 @@ bool set_bit(uint8_t *byte, size_t bit_index)
 	return true;
 }
 
-bool clear_bit(uint8_t *byte, size_t bit_index) 
-//  clear_bit() sets the specified bit (bit_index) to a 0
+bool bit_clear(uint8_t *byte, size_t bit_index) 
+//  bit_clear() sets the specified bit (bit_index) to a 0
 //  input: *byte, 8-bit adress
 //  output: bool
 {
