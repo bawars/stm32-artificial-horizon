@@ -1,5 +1,5 @@
-#ifndef BITS_BYTES_H
-#define BITS_BYTES_H
+#ifndef BITOPS_H
+#define BITOPS_H
 
 #include <stdio.h>
 #include <stdint.h>

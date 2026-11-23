@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "bits_bytes.h"
+#include "bitops.h"
 
 #define NUM_BITS_8 8U
 
