@@ -30,6 +30,7 @@ int16_t bytes_to_int16(uint8_t high_byte, uint8_t low_byte)
   }
 
 
+
 bool bit_set(uint8_t *byte, size_t bit_index)
 	// bit_set() sets the specified bit (bit_index) to a 1
 	// input: *byte, a pointer to an 8-bit adress
@@ -53,3 +54,29 @@ bool bit_clear(uint8_t *byte, size_t bit_index)
 	*byte &= ~(1 << bit_index);
 	return true;
 }
+
+bool bit_check(uint8_t byte, size_t bit_index, uint8_t* bit_value)
+	// check the bit value of byte at specified index (0 or 1)
+	// no ptr to byte since we only want to read and not change its value
+{
+	
+	if (!(validate_args(bit_value, bit_index))) return false;
+
+	uint8_t bit_mask = (1 << bit_index);
+
+	byte &= bit_mask;
+
+	if (byte == 0) *bit_value = 0;
+
+	else *bit_value = 1;
+
+	return true;
+
+}
+
+
+
+
+
+
+
