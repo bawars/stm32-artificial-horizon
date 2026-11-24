@@ -12,3 +12,8 @@ typedef struct RingBuffer {
 
 
 bool ringbuf_init(RingBuffer *ringbuf);
+
+bool ringbuf_push(float data, RingBuffer *ringbuf);
+
+bool ringbuf_mean(RingBuffer *ringbuf, float *mean);
+
