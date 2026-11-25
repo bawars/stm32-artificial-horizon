@@ -1,3 +1,6 @@
+#ifndef RINGBUF_H
+#define RINGBUF_H
+
 #include <stdio.h>
 #include <stdint.h>
 #include <stddef.h>
@@ -13,7 +16,9 @@ typedef struct RingBuffer {
 
 bool ringbuf_init(RingBuffer *ringbuf);
 
-bool ringbuf_push(float data, RingBuffer *ringbuf);
+bool ringbuf_push(RingBuffer *ringbuf, float data);
 
-bool ringbuf_mean(RingBuffer *ringbuf, float *mean);
+bool ringbuf_mean(RingBuffer *ringbuf, float *mean); /* returns false on empty buffers */
 
+
+#endif

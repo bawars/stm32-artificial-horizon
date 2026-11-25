@@ -15,7 +15,7 @@ bool ringbuf_init(RingBuffer *ringbuf) {
 	return true;
 }
 
-bool ringbuf_push(float data, RingBuffer *ringbuf) {
+bool ringbuf_push(RingBuffer *ringbuf, float data) {
 	
 	if (ringbuf == NULL) return false;
 
@@ -33,7 +33,7 @@ bool ringbuf_push(float data, RingBuffer *ringbuf) {
 
 
 bool ringbuf_mean(RingBuffer *ringbuf, float *mean) {
-	
+	// *mean is pointer to an output parameter we fill upon calculation
 	float sum = 0;
 	// check for null ptr
 	if (ringbuf == NULL || mean == NULL) return false;
