@@ -78,7 +78,7 @@ int main(void)
 
   BlinkState blink_state;
 
-  const BlinkStep blink_array[] = {
+  const BlinkStep sos_arr[] = {
 
     // S (3 short)
     {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 1},
@@ -95,7 +95,13 @@ int main(void)
     {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 1},
     {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 7}	
   };
-  size_t arr_size = sizeof(blink_array) / sizeof(blink_array[0]);
+  size_t sos_size = sizeof(sos_arr) / sizeof(sos_arr[0]);
+  
+  const BlinkStep arr2[] = {
+    {GPIO_PIN_SET, 1},
+    {GPIO_PIN_RESET, 2},
+  };
+  size_t arr2_size = sizeof(arr2) / sizeof(arr2[0]);
   
   /* USER CODE END 1 */
 
@@ -128,17 +134,29 @@ int main(void)
   BSP_PB_Init(BUTTON_USER, BUTTON_MODE_EXTI);
 
   /* USER CODE BEGIN BSP */
-  blink_start(&blink_state, blink_array, arr_size, 100);
+  blink_start(&blink_state, sos_arr, sos_size, 200);
 
   /* USER CODE END BSP */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  while (1)
+while (1)
   {
-
-
     blink_update(&blink_state);
+
+    if (BspButtonState == BUTTON_PRESSED)
+    {
+      BspButtonState = BUTTON_RELEASED;
+
+      if (blink_state.playing_pattern == sos_arr)
+      {
+        blink_start(&blink_state, arr2, arr2_size, 50);
+      }
+      else
+      {
+        blink_start(&blink_state, sos_arr, sos_size, 200);
+      }
+    }
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
