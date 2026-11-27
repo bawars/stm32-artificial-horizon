@@ -22,6 +22,10 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
+
+#include "blink.h"
+
+
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -71,7 +75,28 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
-	uint32_t x = 0;
+
+  BlinkState blink_state;
+
+  const BlinkStep blink_array[] = {
+
+    // S (3 short)
+    {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 1},
+    {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 1},
+    {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 3},
+
+    // O (3 long)
+    {GPIO_PIN_SET,   3}, {GPIO_PIN_RESET, 1},
+    {GPIO_PIN_SET,   3}, {GPIO_PIN_RESET, 1},
+    {GPIO_PIN_SET,   3}, {GPIO_PIN_RESET, 3},
+
+      // S (3 short)
+    {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 1},
+    {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 1},
+    {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 7}	
+  };
+  size_t arr_size = sizeof(blink_array) / sizeof(blink_array[0]);
+  
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -103,6 +128,7 @@ int main(void)
   BSP_PB_Init(BUTTON_USER, BUTTON_MODE_EXTI);
 
   /* USER CODE BEGIN BSP */
+  blink_start(&blink_state, blink_array, arr_size, 100);
 
   /* USER CODE END BSP */
 
@@ -111,11 +137,8 @@ int main(void)
   while (1)
   {
 
-	  HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);
-	  HAL_Delay(250);
-	  x += 1;
 
-
+    blink_update(&blink_state);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
