@@ -18,10 +18,10 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
-
 #include "blink.h"
 
 
@@ -49,9 +49,13 @@
 /* Private variables ---------------------------------------------------------*/
 
 __IO uint32_t BspButtonState = BUTTON_RELEASED;
+TIM_HandleTypeDef htim2;
+
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
+
+volatile uint32_t tim2_ctr = 0;
 
 /* USER CODE END PV */
 
@@ -59,6 +63,7 @@ UART_HandleTypeDef huart2;
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART2_UART_Init(void);
+static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
@@ -74,6 +79,12 @@ int __io_putchar(int ch)
 	return ch;
 }
 
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) //only for TIM2 right now
+{
+	if (htim != &htim2) return;
+
+	tim2_ctr++;
+}
 /* USER CODE END 0 */
 
 /**
@@ -84,6 +95,8 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
+
+  uint32_t last_tim2_ctr = 0;
 
   uint32_t counter = 0;
   float float_counter = 0.f;
@@ -135,7 +148,19 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_USART2_UART_Init();
+  MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
+
+
+  // run the CPU cycle counter
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  // start CYCCNT count
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+
+  if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK) // RUN AND SIMULT. CHECK TIMER
+  {
+	  Error_Handler();
+  };
 
   uint8_t msg[] = "Hello World!\r\n"; // data we wish to transmit; excluding ending \0 it is sizeof(msg) - 1
   uint32_t start_time = HAL_GetTick();
@@ -151,21 +176,53 @@ int main(void)
 
   /* USER CODE BEGIN BSP */
   blink_start(&blink_state, sos_arr, sos_size, 200);
-
+  uint32_t prev_ts = DWT->CYCCNT;
+  uint8_t has_saved = 0;
+  uint32_t elapsed = 0;
+  uint32_t min = UINT32_MAX;
+  uint32_t max = 0;
   /* USER CODE END BSP */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
 while (1)
   {
-    blink_update(&blink_state);
+	uint32_t latest_tim2_ctr = tim2_ctr;
+
+
+	if (last_tim2_ctr != latest_tim2_ctr)
+	{
+
+		last_tim2_ctr = latest_tim2_ctr;
+		uint32_t ts = DWT->CYCCNT;
+		blink_update(&blink_state);
+
+		if (has_saved != 0){
+			elapsed = ts - prev_ts;
+			if (elapsed > max){
+				 max = elapsed;
+			};
+
+			if (elapsed < min){
+				min = elapsed;
+			}
+
+		};
+
+	has_saved = 1;
+	prev_ts = ts;
+	}
+
+
 
     if (HAL_GetTick() - start_time >= 1000) //1000 is in ms
     {
 //    	HAL_UART_Transmit(&huart2, msg, msg_size, 1000);
-    	printf("Counter is: %lu\r\n", (unsigned long)counter);
-    	printf("Float Counter is: %f\r\n", float_counter);
-
+    	printf("Period in cycles: %lu\r\n", (unsigned long)elapsed);
+    	uint32_t c1 = DWT->CYCCNT;
+    	printf("Shortest gap: %.2f, Longest gap: %.2f\r\n", min/84.0, max/84.0);
+    	uint32_t c2 = DWT->CYCCNT;
+    	printf("clock cycles b/w print statement of gaps: %.2f\r\n", (c2-c1)/84.0);
     	counter++;
     	float_counter++;
     	start_time = HAL_GetTick();
@@ -238,6 +295,51 @@ void SystemClock_Config(void)
   {
     Error_Handler();
   }
+}
+
+/**
+  * @brief TIM2 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM2_Init(void)
+{
+
+  /* USER CODE BEGIN TIM2_Init 0 */
+
+  /* USER CODE END TIM2_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  /* USER CODE BEGIN TIM2_Init 1 */
+
+  /* USER CODE END TIM2_Init 1 */
+  htim2.Instance = TIM2;
+  htim2.Init.Prescaler = 83;
+  htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim2.Init.Period = 9999;
+  htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim2, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim2, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM2_Init 2 */
+
+  /* USER CODE END TIM2_Init 2 */
+
 }
 
 /**
