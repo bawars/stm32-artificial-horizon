@@ -29,9 +29,11 @@
 /* Bitmasks & settings */
 #define IMU_FS_SEL_MASK            (3U << 3U) /* Bits [4:3] */
 #define IMU_FS_SEL_500DPS          (1U << 3U) /* FS_SEL = 01 (+/-500 deg/s) */
+#define IMU_GYRO_LSB_PER_DPS       65.5f      /* sensitivity for +/-500 deg/s */
 
 #define IMU_AFS_SEL_MASK           (3U << 3U) /* Bits [4:3] */
 #define IMU_AFS_SEL_4G             (1U << 3U) /* AFS_SEL = 01 (+/-4g) */
+#define IMU_ACCEL_LSB_PER_G        8192.0f    /* sensitivity for +/-4g */
 
 #define IMU_PWR_MGMT_1_SLEEP_MASK  (1U << 6U)
 
@@ -167,26 +169,70 @@ static HAL_StatusTypeDef imu_read_raw(I2C_HandleTypeDef *hi2c, uint8_t *raw_data
     );
 }
 
-static bool imu_raw_combine(const uint8_t *raw_data, imu_sample *sample, size_t buffer_size)
+typedef struct {
+    int16_t ax, ay, az;
+    int16_t gx, gy, gz;
+} imu_raw_sample;
+
+static bool imu_raw_combine(const uint8_t *raw_data, imu_raw_sample *raw, size_t buffer_size)
 {
-    if (raw_data == NULL || sample == NULL || buffer_size < IMU_RAW_NUM_BYTES)
+    if (raw_data == NULL || raw == NULL || buffer_size < IMU_RAW_NUM_BYTES)
     {
         return false;
     }
 
-    sample->acc_raw.x  = bytes_to_int16(raw_data[RAW_IDX(IMU_REG_ACCEL_XOUT_H)], raw_data[RAW_IDX(IMU_REG_ACCEL_XOUT_H) + 1U]);
-    sample->acc_raw.y  = bytes_to_int16(raw_data[RAW_IDX(IMU_REG_ACCEL_YOUT_H)], raw_data[RAW_IDX(IMU_REG_ACCEL_YOUT_H) + 1U]);
-    sample->acc_raw.z  = bytes_to_int16(raw_data[RAW_IDX(IMU_REG_ACCEL_ZOUT_H)], raw_data[RAW_IDX(IMU_REG_ACCEL_ZOUT_H) + 1U]);
+    raw->ax = bytes_to_int16(raw_data[RAW_IDX(IMU_REG_ACCEL_XOUT_H)], raw_data[RAW_IDX(IMU_REG_ACCEL_XOUT_H) + 1U]);
+    raw->ay = bytes_to_int16(raw_data[RAW_IDX(IMU_REG_ACCEL_YOUT_H)], raw_data[RAW_IDX(IMU_REG_ACCEL_YOUT_H) + 1U]);
+    raw->az = bytes_to_int16(raw_data[RAW_IDX(IMU_REG_ACCEL_ZOUT_H)], raw_data[RAW_IDX(IMU_REG_ACCEL_ZOUT_H) + 1U]);
 
-    sample->gyro_raw.x = bytes_to_int16(raw_data[RAW_IDX(IMU_REG_GYRO_XOUT_H)],  raw_data[RAW_IDX(IMU_REG_GYRO_XOUT_H) + 1U]);
-    sample->gyro_raw.y = bytes_to_int16(raw_data[RAW_IDX(IMU_REG_GYRO_YOUT_H)],  raw_data[RAW_IDX(IMU_REG_GYRO_YOUT_H) + 1U]);
-    sample->gyro_raw.z = bytes_to_int16(raw_data[RAW_IDX(IMU_REG_GYRO_ZOUT_H)],  raw_data[RAW_IDX(IMU_REG_GYRO_ZOUT_H) + 1U]);
+    raw->gx = bytes_to_int16(raw_data[RAW_IDX(IMU_REG_GYRO_XOUT_H)],  raw_data[RAW_IDX(IMU_REG_GYRO_XOUT_H) + 1U]);
+    raw->gy = bytes_to_int16(raw_data[RAW_IDX(IMU_REG_GYRO_YOUT_H)],  raw_data[RAW_IDX(IMU_REG_GYRO_YOUT_H) + 1U]);
+    raw->gz = bytes_to_int16(raw_data[RAW_IDX(IMU_REG_GYRO_ZOUT_H)],  raw_data[RAW_IDX(IMU_REG_GYRO_ZOUT_H) + 1U]);
 
     return true;
 }
 
 
                 /* Public functions */
+
+HAL_StatusTypeDef imu_read_sample(I2C_HandleTypeDef *hi2c, imu_sample *sample)
+{
+    if (hi2c == NULL || sample == NULL)
+    {
+        return HAL_ERROR;
+    }
+
+    uint8_t raw_data[IMU_RAW_NUM_BYTES] = {0};
+    HAL_StatusTypeDef status = imu_read_raw(hi2c, raw_data, sizeof(raw_data));
+    if (status != HAL_OK)
+    {
+        return status;
+    }
+
+    imu_raw_sample raw = {0};
+    if (!imu_raw_combine(raw_data, &raw, sizeof(raw_data)))
+    {
+        return HAL_ERROR;
+    }
+
+    imu_sample scaled = {
+        .acc_g = {
+            .x = (float)raw.ax / IMU_ACCEL_LSB_PER_G,
+            .y = (float)raw.ay / IMU_ACCEL_LSB_PER_G,
+            .z = (float)raw.az / IMU_ACCEL_LSB_PER_G
+        },
+        .gyro_dps = {
+            .x = (float)raw.gx / IMU_GYRO_LSB_PER_DPS,
+            .y = (float)raw.gy / IMU_GYRO_LSB_PER_DPS,
+            .z = (float)raw.gz / IMU_GYRO_LSB_PER_DPS
+        }
+    };
+
+    *sample = scaled;
+
+    return HAL_OK;
+}
+
 
 HAL_StatusTypeDef imu_init(I2C_HandleTypeDef *hi2c)
 {
@@ -224,31 +270,6 @@ HAL_StatusTypeDef imu_init(I2C_HandleTypeDef *hi2c)
     {
         return status;
     }
-
-    return HAL_OK;
-}
-
-HAL_StatusTypeDef imu_read_sample(I2C_HandleTypeDef *hi2c, imu_sample *sample)
-{
-    if (hi2c == NULL || sample == NULL)
-    {
-        return HAL_ERROR;
-    }
-
-    uint8_t raw_data[IMU_RAW_NUM_BYTES] = {0};
-    HAL_StatusTypeDef status = imu_read_raw(hi2c, raw_data, sizeof(raw_data));
-    if (status != HAL_OK)
-    {
-        return status;
-    }
-
-    imu_sample decoded = {0};
-    if (!imu_raw_combine(raw_data, &decoded, sizeof(raw_data)))
-    {
-        return HAL_ERROR;
-    }
-
-    *sample = decoded;
 
     return HAL_OK;
 }

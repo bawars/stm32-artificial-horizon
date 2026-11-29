@@ -157,39 +157,28 @@ int main(void)
   {
     /* USER CODE END WHILE */
 
-    /* USER CODE BEGIN 3 */
-    if (init_status == HAL_OK)
-    {
-      imu_sample sample = {0};
-      HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &sample);
+	  /* USER CODE BEGIN 3 */
+	      if (init_status == HAL_OK)
+	      {
+	        imu_sample sample = {0};
+	        HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &sample);
 
-      if (sample_status == HAL_OK)
-      {
-        const float accel_lsb_per_g  = 8192.0f;
-        const float gyro_lsb_per_dps = 65.5f;
+	        if (sample_status == HAL_OK)
+	        {
+	          printf("ACC [g]:  X=%+5.2f  Y=%+5.2f  Z=%+5.2f  |  GYRO [deg/s]:  X=%+7.2f  Y=%+7.2f  Z=%+7.2f\r\n",
+	                 sample.acc_g.x, sample.acc_g.y, sample.acc_g.z,
+	                 sample.gyro_dps.x, sample.gyro_dps.y, sample.gyro_dps.z);
+	        }
+	        else
+	        {
+	          printf("IMU sample read failed (HAL status = %d)\r\n", (int)sample_status);
+	        }
+	      }
 
-        float ax_g = (float)sample.acc_raw.x / accel_lsb_per_g;
-        float ay_g = (float)sample.acc_raw.y / accel_lsb_per_g;
-        float az_g = (float)sample.acc_raw.z / accel_lsb_per_g;
-
-        float gx_dps = (float)sample.gyro_raw.x / gyro_lsb_per_dps;
-        float gy_dps = (float)sample.gyro_raw.y / gyro_lsb_per_dps;
-        float gz_dps = (float)sample.gyro_raw.z / gyro_lsb_per_dps;
-
-        printf("ACC [g]:  X=%+5.2f  Y=%+5.2f  Z=%+5.2f  |  GYRO [deg/s]:  X=%+7.2f  Y=%+7.2f  Z=%+7.2f\r\n",
-               ax_g, ay_g, az_g, gx_dps, gy_dps, gz_dps);
-      }
-      else
-      {
-        printf("IMU sample read failed (HAL status = %d)\r\n", (int)sample_status);
-      }
-    }
-
-    HAL_Delay(200);
-  }
-  /* USER CODE END 3 */
+	      HAL_Delay(200);
+	      /* USER CODE END 3 */
+  } 
 }
-
 /**
   * @brief System Clock Configuration
   * @retval None
