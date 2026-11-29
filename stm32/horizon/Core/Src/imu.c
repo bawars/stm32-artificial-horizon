@@ -155,6 +155,74 @@ bool imu_raw_combine(const uint8_t *raw_data, imu_sample *sample, size_t buffer_
     return true;
 }
 
+#define IMU_REG_ACCEL_CONFIG  0x1CU
+#define IMU_AFS_SEL_MASK      (3U << 3U) /* Bits [4:3] */
+#define IMU_AFS_SEL_4G        (1U << 3U) /* AFS_SEL = 01 (+/-4g) */
+
+HAL_StatusTypeDef imu_set_sensitivity_range(I2C_HandleTypeDef *hi2c)
+{
+    if (hi2c == NULL)
+    {
+        return HAL_ERROR;
+    }
+
+    uint8_t rx_byte = 0;
+
+    /* Read ACCEL_CONFIG register */
+    HAL_StatusTypeDef status = HAL_I2C_Mem_Read(
+        hi2c,
+        IMU_I2C_ADDR_8BIT,
+        IMU_REG_ACCEL_CONFIG,
+        I2C_MEMADD_SIZE_8BIT,
+        &rx_byte,
+        1,
+        IMU_I2C_TIMEOUT_MS
+    );
+    if (status != HAL_OK)
+    {
+        return status;
+    }
+
+    /* Clear AFS_SEL bits [4:3], and insert new values */
+    uint8_t tx_byte = (uint8_t)((rx_byte & ~IMU_AFS_SEL_MASK) | IMU_AFS_SEL_4G);
+
+    status = HAL_I2C_Mem_Write(
+        hi2c,
+        IMU_I2C_ADDR_8BIT,
+        IMU_REG_ACCEL_CONFIG,
+        I2C_MEMADD_SIZE_8BIT,
+        &tx_byte,
+        1,
+        IMU_I2C_TIMEOUT_MS
+    );
+    if (status != HAL_OK)
+    {
+        return status;
+    }
+
+    /* Readback verification */
+    status = HAL_I2C_Mem_Read(
+        hi2c,
+        IMU_I2C_ADDR_8BIT,
+        IMU_REG_ACCEL_CONFIG,
+        I2C_MEMADD_SIZE_8BIT,
+        &rx_byte,
+        1,
+        IMU_I2C_TIMEOUT_MS
+    );
+    if (status != HAL_OK)
+    {
+        return status;
+    }
+
+    if ((rx_byte & IMU_AFS_SEL_MASK) != IMU_AFS_SEL_4G)
+    {
+        return HAL_ERROR;
+    }
+
+    return HAL_OK;
+}
+
 HAL_StatusTypeDef imu_init(I2C_HandleTypeDef *hi2c)
 {
     if (hi2c == NULL)
@@ -176,6 +244,12 @@ HAL_StatusTypeDef imu_init(I2C_HandleTypeDef *hi2c)
 
     uint8_t power_state = 0;
     status = imu_wake_up(hi2c, &power_state);
+    if (status != HAL_OK)
+    {
+        return status;
+    }
+
+    status = imu_set_sensitivity_range(hi2c);
     if (status != HAL_OK)
     {
         return status;
@@ -208,3 +282,4 @@ HAL_StatusTypeDef imu_read_sample(I2C_HandleTypeDef *hi2c, imu_sample *sample)
 
     return HAL_OK;
 }
+
