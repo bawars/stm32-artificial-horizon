@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
+#include <stdbool.h>
 #include "imu.h"
 /* USER CODE END Includes */
 
@@ -122,52 +123,33 @@ int main(void)
   MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
 
-uint8_t who_am_i = 0;
-  HAL_StatusTypeDef imu_status = imu_read_who_am_i(&hi2c1, &who_am_i);
 
-  if (imu_status != HAL_OK)
+  // check if the IMU responds and gives back the right ID (0x68)
+
+  HAL_StatusTypeDef init_status = imu_init(&hi2c1);
+  if (init_status != HAL_OK)
   {
-    printf("IMU WHO_AM_I read failed (HAL status = %d)\r\n", (int)imu_status);
-  }
-  else if (who_am_i != 0x68U)
-  {
-    printf("Unexpected IMU WHO_AM_I: 0x%02X\r\n", (unsigned int)who_am_i);
+    printf("IMU init failed (HAL status = %d)\r\n", (int)init_status);
   }
   else
   {
-    printf("IMU WHO_AM_I: 0x%02X\r\n", (unsigned int)who_am_i);
+    printf("IMU init OK\r\n");
 
-    uint8_t power_state = 0;
-    HAL_StatusTypeDef wake_up = imu_wake_up(&hi2c1, &power_state);
-
-    if (wake_up == HAL_OK)
+    imu_sample sample = {0};
+    HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &sample);
+    if (sample_status == HAL_OK)
     {
-      printf("power state returns: 0x%02X\r\n", (unsigned int)power_state);
-
-      uint8_t raw_data[14] = {0};
-      HAL_StatusTypeDef raw_status = imu_read_raw(&hi2c1, raw_data, sizeof(raw_data));
-
-      if (raw_status == HAL_OK)
-      {
-        printf("IMU raw:");
-        for (size_t i = 0; i < sizeof(raw_data); i++)
-        {
-          printf(" %02X", (unsigned int)raw_data[i]);
-        }
-        printf("\r\n");
-      }
-      else
-      {
-        printf("IMU raw read failed (HAL status = %d)\r\n", (int)raw_status);
-      }
+      printf("Accel: x=%d y=%d z=%d\r\n",
+             (int)sample.acc_raw.x, (int)sample.acc_raw.y, (int)sample.acc_raw.z);
+      printf("Gyro:  x=%d y=%d z=%d\r\n",
+             (int)sample.gyro_raw.x, (int)sample.gyro_raw.y, (int)sample.gyro_raw.z);
     }
     else
     {
-      printf("IMU wake_up failed with HAL code: %d\r\n", (int)wake_up);
+      printf("IMU sample read failed (HAL status = %d)\r\n", (int)sample_status);
     }
   }
 
-  
   if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK)
   {
     Error_Handler();
