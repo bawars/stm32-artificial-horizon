@@ -22,9 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
-#include "blink.h"
-
-
+#include "imu.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -49,12 +47,13 @@
 /* Private variables ---------------------------------------------------------*/
 
 __IO uint32_t BspButtonState = BUTTON_RELEASED;
+I2C_HandleTypeDef hi2c1;
+
 TIM_HandleTypeDef htim2;
 
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-
 volatile uint32_t tim2_ctr = 0;
 
 /* USER CODE END PV */
@@ -64,6 +63,7 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART2_UART_Init(void);
 static void MX_TIM2_Init(void);
+static void MX_I2C1_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
@@ -73,18 +73,19 @@ static void MX_TIM2_Init(void);
 
 int __io_putchar(int ch)
 {
-	uint8_t send_ch = (uint8_t)ch;
-	HAL_UART_Transmit(&huart2, &send_ch, 1, 100);
+  uint8_t send_ch = (uint8_t)ch;
+  HAL_UART_Transmit(&huart2, &send_ch, 1, 100);
 
-	return ch;
+  return ch;
 }
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) //only for TIM2 right now
 {
-	if (htim != &htim2) return;
+  if (htim != &htim2) return;
 
-	tim2_ctr++;
+  tim2_ctr++;
 }
+
 /* USER CODE END 0 */
 
 /**
@@ -96,37 +97,6 @@ int main(void)
 
   /* USER CODE BEGIN 1 */
 
-  uint32_t last_tim2_ctr = 0;
-
-  uint32_t counter = 0;
-  float float_counter = 0.f;
-  BlinkState blink_state;
-
-  const BlinkStep sos_arr[] = {
-
-    // S (3 short)
-    {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 1},
-    {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 1},
-    {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 3},
-
-    // O (3 long)
-    {GPIO_PIN_SET,   3}, {GPIO_PIN_RESET, 1},
-    {GPIO_PIN_SET,   3}, {GPIO_PIN_RESET, 1},
-    {GPIO_PIN_SET,   3}, {GPIO_PIN_RESET, 3},
-
-      // S (3 short)
-    {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 1},
-    {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 1},
-    {GPIO_PIN_SET,   1}, {GPIO_PIN_RESET, 7}	
-  };
-  size_t sos_size = sizeof(sos_arr) / sizeof(sos_arr[0]);
-  
-  const BlinkStep arr2[] = {
-    {GPIO_PIN_SET, 1},
-    {GPIO_PIN_RESET, 2},
-  };
-  size_t arr2_size = sizeof(arr2) / sizeof(arr2[0]);
-  
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -149,23 +119,59 @@ int main(void)
   MX_GPIO_Init();
   MX_USART2_UART_Init();
   MX_TIM2_Init();
+  MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
 
+uint8_t who_am_i = 0;
+  HAL_StatusTypeDef imu_status = imu_read_who_am_i(&hi2c1, &who_am_i);
 
-  // run the CPU cycle counter
-  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
-  // start CYCCNT count
-  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
-
-  if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK) // RUN AND SIMULT. CHECK TIMER
+  if (imu_status != HAL_OK)
   {
-	  Error_Handler();
-  };
+    printf("IMU WHO_AM_I read failed (HAL status = %d)\r\n", (int)imu_status);
+  }
+  else if (who_am_i != 0x68U)
+  {
+    printf("Unexpected IMU WHO_AM_I: 0x%02X\r\n", (unsigned int)who_am_i);
+  }
+  else
+  {
+    printf("IMU WHO_AM_I: 0x%02X\r\n", (unsigned int)who_am_i);
 
-  uint8_t msg[] = "Hello World!\r\n"; // data we wish to transmit; excluding ending \0 it is sizeof(msg) - 1
-  uint32_t start_time = HAL_GetTick();
-  uint32_t msg_size = sizeof(msg)-1;
+    uint8_t power_state = 0;
+    HAL_StatusTypeDef wake_up = imu_wake_up(&hi2c1, &power_state);
 
+    if (wake_up == HAL_OK)
+    {
+      printf("power state returns: 0x%02X\r\n", (unsigned int)power_state);
+
+      uint8_t raw_data[14] = {0};
+      HAL_StatusTypeDef raw_status = imu_read_raw(&hi2c1, raw_data, sizeof(raw_data));
+
+      if (raw_status == HAL_OK)
+      {
+        printf("IMU raw:");
+        for (size_t i = 0; i < sizeof(raw_data); i++)
+        {
+          printf(" %02X", (unsigned int)raw_data[i]);
+        }
+        printf("\r\n");
+      }
+      else
+      {
+        printf("IMU raw read failed (HAL status = %d)\r\n", (int)raw_status);
+      }
+    }
+    else
+    {
+      printf("IMU wake_up failed with HAL code: %d\r\n", (int)wake_up);
+    }
+  }
+
+  
+  if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
   /* USER CODE END 2 */
 
   /* Initialize leds */
@@ -175,74 +181,13 @@ int main(void)
   BSP_PB_Init(BUTTON_USER, BUTTON_MODE_EXTI);
 
   /* USER CODE BEGIN BSP */
-  blink_start(&blink_state, sos_arr, sos_size, 200);
-  uint32_t prev_ts = DWT->CYCCNT;
-  uint8_t has_saved = 0;
-  uint32_t elapsed = 0;
-  uint32_t min = UINT32_MAX;
-  uint32_t max = 0;
+
   /* USER CODE END BSP */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-while (1)
+  while (1)
   {
-	uint32_t latest_tim2_ctr = tim2_ctr;
-
-
-	if (last_tim2_ctr != latest_tim2_ctr)
-	{
-
-		last_tim2_ctr = latest_tim2_ctr;
-		uint32_t ts = DWT->CYCCNT;
-		blink_update(&blink_state);
-
-		if (has_saved != 0){
-			elapsed = ts - prev_ts;
-			if (elapsed > max){
-				 max = elapsed;
-			};
-
-			if (elapsed < min){
-				min = elapsed;
-			}
-
-		};
-
-	has_saved = 1;
-	prev_ts = ts;
-	}
-
-
-
-    if (HAL_GetTick() - start_time >= 1000) //1000 is in ms
-    {
-//    	HAL_UART_Transmit(&huart2, msg, msg_size, 1000);
-    	printf("Period in cycles: %lu\r\n", (unsigned long)elapsed);
-    	uint32_t c1 = DWT->CYCCNT;
-    	printf("Shortest gap: %.2f, Longest gap: %.2f\r\n", min/84.0, max/84.0);
-    	uint32_t c2 = DWT->CYCCNT;
-    	printf("clock cycles b/w print statement of gaps: %.2f\r\n", (c2-c1)/84.0);
-    	counter++;
-    	float_counter++;
-    	start_time = HAL_GetTick();
-
-    }
-
-    if (BspButtonState == BUTTON_PRESSED)
-    {
-      BspButtonState = BUTTON_RELEASED;
-
-      if (blink_state.playing_pattern == sos_arr)
-      {
-        blink_start(&blink_state, arr2, arr2_size, 50);
-      }
-      else
-      {
-        blink_start(&blink_state, sos_arr, sos_size, 200);
-      }
-    }
-
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
@@ -295,6 +240,40 @@ void SystemClock_Config(void)
   {
     Error_Handler();
   }
+}
+
+/**
+  * @brief I2C1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_I2C1_Init(void)
+{
+
+  /* USER CODE BEGIN I2C1_Init 0 */
+
+  /* USER CODE END I2C1_Init 0 */
+
+  /* USER CODE BEGIN I2C1_Init 1 */
+
+  /* USER CODE END I2C1_Init 1 */
+  hi2c1.Instance = I2C1;
+  hi2c1.Init.ClockSpeed = 100000;
+  hi2c1.Init.DutyCycle = I2C_DUTYCYCLE_2;
+  hi2c1.Init.OwnAddress1 = 0;
+  hi2c1.Init.AddressingMode = I2C_ADDRESSINGMODE_7BIT;
+  hi2c1.Init.DualAddressMode = I2C_DUALADDRESS_DISABLE;
+  hi2c1.Init.OwnAddress2 = 0;
+  hi2c1.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
+  hi2c1.Init.NoStretchMode = I2C_NOSTRETCH_DISABLE;
+  if (HAL_I2C_Init(&hi2c1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN I2C1_Init 2 */
+
+  /* USER CODE END I2C1_Init 2 */
+
 }
 
 /**
