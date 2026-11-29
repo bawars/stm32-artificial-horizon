@@ -124,8 +124,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
 
 
-  // check if the IMU responds and gives back the right ID (0x68)
-
+  // initialize IMU (WHO_AM_I, wake-up, accel +/-4g, gyro +/-500 deg/s)
   HAL_StatusTypeDef init_status = imu_init(&hi2c1);
   if (init_status != HAL_OK)
   {
@@ -134,20 +133,6 @@ int main(void)
   else
   {
     printf("IMU init OK\r\n");
-
-    imu_sample sample = {0};
-    HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &sample);
-    if (sample_status == HAL_OK)
-    {
-      printf("Accel: x=%d y=%d z=%d\r\n",
-             (int)sample.acc_raw.x, (int)sample.acc_raw.y, (int)sample.acc_raw.z);
-      printf("Gyro:  x=%d y=%d z=%d\r\n",
-             (int)sample.gyro_raw.x, (int)sample.gyro_raw.y, (int)sample.gyro_raw.z);
-    }
-    else
-    {
-      printf("IMU sample read failed (HAL status = %d)\r\n", (int)sample_status);
-    }
   }
 
   if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK)
@@ -166,13 +151,41 @@ int main(void)
 
   /* USER CODE END BSP */
 
-  /* Infinite loop */
+/* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    if (init_status == HAL_OK)
+    {
+      imu_sample sample = {0};
+      HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &sample);
+
+      if (sample_status == HAL_OK)
+      {
+        const float accel_lsb_per_g  = 8192.0f;
+        const float gyro_lsb_per_dps = 65.5f;
+
+        float ax_g = (float)sample.acc_raw.x / accel_lsb_per_g;
+        float ay_g = (float)sample.acc_raw.y / accel_lsb_per_g;
+        float az_g = (float)sample.acc_raw.z / accel_lsb_per_g;
+
+        float gx_dps = (float)sample.gyro_raw.x / gyro_lsb_per_dps;
+        float gy_dps = (float)sample.gyro_raw.y / gyro_lsb_per_dps;
+        float gz_dps = (float)sample.gyro_raw.z / gyro_lsb_per_dps;
+
+        printf("ACC [g]:  X=%+5.2f  Y=%+5.2f  Z=%+5.2f  |  GYRO [deg/s]:  X=%+7.2f  Y=%+7.2f  Z=%+7.2f\r\n",
+               ax_g, ay_g, az_g, gx_dps, gy_dps, gz_dps);
+      }
+      else
+      {
+        printf("IMU sample read failed (HAL status = %d)\r\n", (int)sample_status);
+      }
+    }
+
+    HAL_Delay(200);
   }
   /* USER CODE END 3 */
 }
