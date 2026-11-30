@@ -7,7 +7,11 @@ vec3 vec3_add(const vec3 *u, const vec3 *v)
 	vec3 x,y,z
 	*/
 {
-	vec3 w;	// declare new struct (to be returned)
+	vec3 w = {0};	// declare new struct (to be returned)
+	
+	if (!u || !v) {
+		return w;
+	}
 	
 	w.x = u->x + v->x;
 	w.y = u->y + v->y;
@@ -16,6 +20,20 @@ vec3 vec3_add(const vec3 *u, const vec3 *v)
 	return w;
 }
 
+vec3 vec3_sub(const vec3 *u, const vec3 *v)
+{
+    vec3 w = {0};
+
+    if (!u || !v) {
+        return w;
+    }
+
+    w.x = u->x - v->x;
+    w.y = u->y - v->y;
+    w.z = u->z - v->z;
+
+    return w;
+}
 
 vec3 vec3_scale(const vec3 *v, float a)
 {
