@@ -100,7 +100,10 @@ int main(void)
 
   /* USER CODE BEGIN 1 */
 
-
+  /* ENABLE TRACING */
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CYCCNT = 0;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -157,22 +160,47 @@ int main(void)
 
   /* USER CODE BEGIN BSP */
   printf("------------------------  NEW RUN STARTED ------------------------\r\n");
+  printf("time_ms,acc_x,acc_y,acc_z,gyro_x,gyro_y,gyro_z\r\n");
+
+  /* debug clock timing vvals */
+  // static uint32_t prev_start   = 0U;
+  // static uint32_t shortest_gap = UINT32_MAX;
+  // static uint32_t longest_gap  = 0U;
+  // static bool     have_prev    = false;
   /* USER CODE END BSP */
+
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+
+
   while (1)
   {
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-
-
     if (imu_init_status == HAL_OK && sampling_due)
     {
       sampling_due = false;
 
+      // /* timestamp the sample instant */
+      // uint32_t start = DWT->CYCCNT;
+
+      // if (have_prev)
+      // {
+      //   uint32_t gap = start - prev_start;
+
+      //   if (gap < shortest_gap) { shortest_gap = gap; }
+      //   if (gap > longest_gap)  { longest_gap  = gap; }
+      // }
+      // else
+      // {
+      //   have_prev = true;
+      // }
+      // prev_start = start;
+
       imu_sample raw_sample = {0};
+      uint32_t time_ms = HAL_GetTick();
       HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &raw_sample);
 
       if (sample_status == HAL_OK)
@@ -181,9 +209,17 @@ int main(void)
 
         if (imu_batch_step(&imu_batch, &raw_sample, &corrected))
         {
-          printf("Gyro (deg/s),   x: %.2f,   y: %.2f,   z: %.2f |   Acc (g),  x: %.2f,   y: %.2f,   z: %.2f\r\n",
-                 corrected.gyro_dps.x, corrected.gyro_dps.y, corrected.gyro_dps.z,
-                 corrected.acc_g.x, corrected.acc_g.y, corrected.acc_g.z);
+          // const float cyc_per_us = (float)SystemCoreClock / 1e6f;
+
+
+          printf("%lu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f\r\n",
+        		    (unsigned long)time_ms,
+                corrected.acc_g.x,
+                corrected.acc_g.y,
+                corrected.acc_g.z,
+                corrected.gyro_dps.x,
+                corrected.gyro_dps.y,
+                corrected.gyro_dps.z);
         }
       }
       else
