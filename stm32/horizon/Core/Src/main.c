@@ -99,9 +99,6 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
-  int NUM_SAMPLES = 200;
-  imu_sample sample_buf[NUM_SAMPLES];
-  size_t sample_count = 0;
 
 
   /* USER CODE END 1 */
@@ -127,33 +124,19 @@ int main(void)
   MX_USART2_UART_Init();
   MX_TIM2_Init();
   MX_I2C1_Init();
-  /* USER CODE BEGIN 2 */
+/* USER CODE BEGIN 2 */
 
-
-  // vec3 v1 = {1.0f, 2.0f, 3.0f};
-  // vec3 v2 = {3.0f, 4.0f, 5.0f};
-
-  // vec3 add = vec3_add(&v1, &v2);
-  // printf("add_x: %f, add_y: %f, add_z: %f\r\n", add.x, add.y, add.z);
-
-  // vec3 data_array[] = {
-  //   v1,
-  //   v2,
-  // };
-
-  // size_t buffer_size = sizeof(data_array) / sizeof(data_array[0]);
-  
-  // vec3 avg;
-
-  // bool success = average_n_samples(data_array, buffer_size, &avg);
-
-  // printf("avg_x: %f, avg_y: %f, avg_z: %f\r\n", avg.x, avg.y, avg.z);
 
   // initialize IMU (WHO_AM_I, wake-up, accel +/-4g, gyro +/-500 deg/s)
-  HAL_StatusTypeDef init_status = imu_init(&hi2c1);
-  if (init_status != HAL_OK)
+  HAL_StatusTypeDef imu_init_status = imu_init(&hi2c1);
+
+  ImuBatchState imu_batch;
+  imu_batch_init(&imu_batch);
+
+
+  if (imu_init_status != HAL_OK)
   {
-    printf("IMU init failed (HAL status = %d)\r\n", (int)init_status);
+    printf("IMU init failed (HAL status = %d)\r\n", (int)imu_init_status);
   }
   else
   {
@@ -173,48 +156,42 @@ int main(void)
   BSP_PB_Init(BUTTON_USER, BUTTON_MODE_EXTI);
 
   /* USER CODE BEGIN BSP */
-
+  printf("------------------------  NEW RUN STARTED ------------------------\r\n");
   /* USER CODE END BSP */
 
-/* Infinite loop */
+  /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-      /* USER CODE END WHILE */
+    /* USER CODE END WHILE */
 
-      /* USER CODE BEGIN 3 */
-      if (init_status == HAL_OK && sampling_due)
+    /* USER CODE BEGIN 3 */
+
+
+    if (imu_init_status == HAL_OK && sampling_due)
+    {
+      sampling_due = false;
+
+      imu_sample raw_sample = {0};
+      HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &raw_sample);
+
+      if (sample_status == HAL_OK)
       {
-          sampling_due = false; // Clear the flag immediately
+        imu_sample corrected = {0};
 
-          HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &sample_buf[sample_count]);
-
-          if (sample_status == HAL_OK)
-          {
-              sample_count++;
-
-              // Only average once we have collected a full batch
-              if (sample_count >= NUM_SAMPLES)
-              {
-                  vec3 avg_gyro = {0};
-                  vec3 avg_acc  = {0};
-
-                  average_gyro_samples(sample_buf, NUM_SAMPLES, &avg_gyro);
-                  average_acc_samples(sample_buf, NUM_SAMPLES, &avg_acc);
-                  uint32_t t1 = HAL_GetTick();
-                  printf("t1 = %lu\r\n", t1);
-                  printf("Avg Gyro: %.2f, %.2f, %.2f\r\n", avg_gyro.x, avg_gyro.y, avg_gyro.z);
-                  uint32_t t2 = HAL_GetTick();
-                  printf("t2 = %lu\r\n", t2);
-                  sample_count = 0; // Reset for the next batch
-              }
-          }
-          else
-          {
-              printf("IMU sample read failed (HAL status = %d)\r\n", (int)sample_status);
-          }
+        if (imu_batch_step(&imu_batch, &raw_sample, &corrected))
+        {
+          printf("Gyro (deg/s),   x: %.2f,   y: %.2f,   z: %.2f |   Acc (g),  x: %.2f,   y: %.2f,   z: %.2f\r\n",
+                 corrected.gyro_dps.x, corrected.gyro_dps.y, corrected.gyro_dps.z,
+                 corrected.acc_g.x, corrected.acc_g.y, corrected.acc_g.z);
+        }
       }
-      /* USER CODE END 3 */
+      else
+      {
+        printf("IMU sample read failed (HAL status = %d)\r\n", (int)sample_status);
+      }
+    }
+    /* USER CODE END 3 */
   }
 }
 /**
