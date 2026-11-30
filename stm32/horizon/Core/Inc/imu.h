@@ -2,16 +2,17 @@
 #define INC_IMU_H
 
 #include "stm32f4xx_hal.h"
+#include "vec3/vec3.h"
+
+// typedef struct {
+//     float x;
+//     float y;
+//     float z;
+// } vec3;
 
 typedef struct {
-    float x;
-    float y;
-    float z;
-} imu_vec3;
-
-typedef struct {
-    imu_vec3 acc_g;
-    imu_vec3 gyro_dps;
+    vec3 acc_g;
+    vec3 gyro_dps;
 } imu_sample;
 
 // Verifies the sensor ID, wakes the IMU, and sets ranges (+/-4g, +/-500 deg/s).

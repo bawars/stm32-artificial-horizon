@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include "imu.h"
+#include "imu_processing.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -55,7 +56,7 @@ TIM_HandleTypeDef htim2;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-volatile uint32_t tim2_ctr = 0;
+volatile bool sampling_due = false;
 
 /* USER CODE END PV */
 
@@ -84,8 +85,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) //only for TIM2 righ
 {
   if (htim != &htim2) return;
 
-  tim2_ctr++;
-}
+  sampling_due = true;
+
+};
 
 /* USER CODE END 0 */
 
@@ -97,6 +99,10 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
+  int NUM_SAMPLES = 200;
+  imu_sample sample_buf[NUM_SAMPLES];
+  size_t sample_count = 0;
+
 
   /* USER CODE END 1 */
 
@@ -123,6 +129,25 @@ int main(void)
   MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
 
+
+  // vec3 v1 = {1.0f, 2.0f, 3.0f};
+  // vec3 v2 = {3.0f, 4.0f, 5.0f};
+
+  // vec3 add = vec3_add(&v1, &v2);
+  // printf("add_x: %f, add_y: %f, add_z: %f\r\n", add.x, add.y, add.z);
+
+  // vec3 data_array[] = {
+  //   v1,
+  //   v2,
+  // };
+
+  // size_t buffer_size = sizeof(data_array) / sizeof(data_array[0]);
+  
+  // vec3 avg;
+
+  // bool success = average_n_samples(data_array, buffer_size, &avg);
+
+  // printf("avg_x: %f, avg_y: %f, avg_z: %f\r\n", avg.x, avg.y, avg.z);
 
   // initialize IMU (WHO_AM_I, wake-up, accel +/-4g, gyro +/-500 deg/s)
   HAL_StatusTypeDef init_status = imu_init(&hi2c1);
@@ -155,29 +180,42 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    /* USER CODE END WHILE */
+      /* USER CODE END WHILE */
 
-	  /* USER CODE BEGIN 3 */
-	      if (init_status == HAL_OK)
-	      {
-	        imu_sample sample = {0};
-	        HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &sample);
+      /* USER CODE BEGIN 3 */
+      if (init_status == HAL_OK && sampling_due)
+      {
+          sampling_due = false; // Clear the flag immediately
 
-	        if (sample_status == HAL_OK)
-	        {
-	          printf("ACC [g]:  X=%+5.2f  Y=%+5.2f  Z=%+5.2f  |  GYRO [deg/s]:  X=%+7.2f  Y=%+7.2f  Z=%+7.2f\r\n",
-	                 sample.acc_g.x, sample.acc_g.y, sample.acc_g.z,
-	                 sample.gyro_dps.x, sample.gyro_dps.y, sample.gyro_dps.z);
-	        }
-	        else
-	        {
-	          printf("IMU sample read failed (HAL status = %d)\r\n", (int)sample_status);
-	        }
-	      }
+          HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &sample_buf[sample_count]);
 
-	      HAL_Delay(200);
-	      /* USER CODE END 3 */
-  } 
+          if (sample_status == HAL_OK)
+          {
+              sample_count++;
+
+              // Only average once we have collected a full batch
+              if (sample_count >= NUM_SAMPLES)
+              {
+                  vec3 avg_gyro = {0};
+                  vec3 avg_acc  = {0};
+
+                  average_gyro_samples(sample_buf, NUM_SAMPLES, &avg_gyro);
+                  average_acc_samples(sample_buf, NUM_SAMPLES, &avg_acc);
+                  uint32_t t1 = HAL_GetTick();
+                  printf("t1 = %lu\r\n", t1);
+                  printf("Avg Gyro: %.2f, %.2f, %.2f\r\n", avg_gyro.x, avg_gyro.y, avg_gyro.z);
+                  uint32_t t2 = HAL_GetTick();
+                  printf("t2 = %lu\r\n", t2);
+                  sample_count = 0; // Reset for the next batch
+              }
+          }
+          else
+          {
+              printf("IMU sample read failed (HAL status = %d)\r\n", (int)sample_status);
+          }
+      }
+      /* USER CODE END 3 */
+  }
 }
 /**
   * @brief System Clock Configuration
