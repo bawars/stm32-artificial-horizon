@@ -22,9 +22,9 @@ def read_csv(path):
             if len(row) != 7:
                 raise ValueError(f"Expected 7 columns in {path}, got {len(row)}")
 
-        times.append(float[row])
-        for i in range(6):
-            values[i].append(float[i+1])
+            times.append(float(row[0]))
+            for i in range(6):
+                values[i].append(float(row[i + 1]))
 
     if not times:
         raise ValueError(f"No readings found in {path}")
