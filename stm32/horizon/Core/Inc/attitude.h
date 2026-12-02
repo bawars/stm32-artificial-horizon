@@ -16,7 +16,9 @@ typedef struct {
     bool roll_valid;
 } Attitude_deg;
 
-bool calculate_attitude(const vec3 acc_g,  Attitude_deg *attitude);
+bool attitude_from_accel(const vec3 acc_g,  Attitude_deg *attitude);
+
+bool attitude_from_gyro(const vec3 gyro_dps, float dt_s, Attitude_deg *attitude);
 
 void attitude_init(Attitude_deg *attitude);
 

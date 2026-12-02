@@ -1,7 +1,7 @@
 #include "attitude.h"
 
 
-void attitude_accel_init(Attitude_deg *attitude)
+void attitude_init(Attitude_deg *attitude)
 {
     if (attitude != NULL) {
         attitude->roll = 0.0f;

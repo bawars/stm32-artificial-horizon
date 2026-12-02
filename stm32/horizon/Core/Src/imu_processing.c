@@ -7,6 +7,9 @@
 
 #include "imu_processing.h"
 
+#define Z_ADD_BIAS 0.145f
+#define Z_DIV_BIAS 1.045f
+#define X_ADD_BIAS 0.06f
 
 bool imu_batch_init(ImuBatchState *batch)
 {
@@ -44,14 +47,14 @@ bool imu_batch_step(ImuBatchState *batch, const imu_sample *sample, imu_sample *
     /* Runtime phase. Subtract gyro-bias */
 
     out->gyro_dps = vec3_sub(&(sample->gyro_dps), &(batch->gyro_baseline)); // subtract gyro bias
-    out->acc_g = sample->acc_g;   // dont subtract from acceleration (else we'll miss out on gravity etc)
+    out->acc_g.x = sample->acc_g.x - X_ADD_BIAS;
+    out->acc_g.y = sample->acc_g.y;
+    out->acc_g.z = (sample->acc_g.z + Z_ADD_BIAS)/Z_DIV_BIAS;
+
+    
     return true;
     
 }   
-
-
-
-static inline bool average_gyro_samples(const imu_sample *samples, size_t buffer_size, vec3 *average);
 
 bool average_imu_field(const imu_sample *samples, size_t buffer_size, size_t field_offset, vec3 *average)
 {

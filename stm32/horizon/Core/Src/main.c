@@ -25,6 +25,7 @@
 #include <stdbool.h>
 #include "imu.h"
 #include "imu_processing.h"
+#include "attitude.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -136,7 +137,10 @@ int main(void)
 
   ImuBatchState imu_batch;
   imu_batch_init(&imu_batch);
-
+  Attitude_deg acc_att;
+  Attitude_deg gyro_att;
+  attitude_init(&acc_att);
+  attitude_init(&gyro_att);
 
   if (imu_init_status != HAL_OK)
   {
@@ -162,18 +166,23 @@ int main(void)
   /* USER CODE BEGIN BSP */
   printf("------------------------  NEW RUN STARTED ------------------------\r\n");
   printf("time_ms,acc_x,acc_y,acc_z,gyro_x,gyro_y,gyro_z\r\n");
+  // printf("------------ ROLL deg/s, PITCH deg/s ----------------\r\n");
+
 
   /* debug clock timing vvals */
   static uint32_t prev_start   = 0U;
   static uint32_t shortest_gap = UINT32_MAX;
   static uint32_t longest_gap  = 0U;
   static bool     have_prev    = false;
+
+
   /* USER CODE END BSP */
 
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-
+  uint32_t prev_time_ms = 0;
+  bool has_prev_time = false;
 
   while (1)
   {
@@ -202,25 +211,46 @@ int main(void)
 
       imu_sample raw_sample = {0};
       uint32_t time_ms = HAL_GetTick();
+      // uint32_t start_dt = time_ms;
       HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &raw_sample);
 
       if (sample_status == HAL_OK)
       {
         imu_sample corrected = {0};
 
+        // fills above corrected struct
         if (imu_batch_step(&imu_batch, &raw_sample, &corrected))
         {
           // const float cyc_per_us = (float)SystemCoreClock / 1e6f;  /*  debug */ 
 
+          attitude_from_accel(corrected.acc_g, &acc_att);
+          // printf("%lu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\r\n",
+        	// 	    (unsigned long)time_ms,
+          //       corrected.acc_g.x,
+          //       corrected.acc_g.y,
+          //       corrected.acc_g.z,
+          //       corrected.gyro_dps.x,
+          //       corrected.gyro_dps.y,
+          //       corrected.gyro_dps.z);
 
-          printf("%lu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\r\n",
-        		    (unsigned long)time_ms,
-                corrected.acc_g.x,
-                corrected.acc_g.y,
-                corrected.acc_g.z,
-                corrected.gyro_dps.x,
-                corrected.gyro_dps.y,
-                corrected.gyro_dps.z);
+          if (!has_prev_time){
+            prev_time_ms = time_ms;
+            has_prev_time = true;
+          }
+
+          else {
+          //measure elapsed time
+          float dt_s = (time_ms - prev_time_ms)/1000.f;
+          prev_time_ms = time_ms;
+          attitude_from_gyro(corrected.gyro_dps, dt_s, &gyro_att);
+
+          printf("%lu,%.4f,%.4f,%.4f,%.4f\r\n",
+                       (unsigned long)time_ms,
+                       gyro_att.roll,
+                       gyro_att.pitch,
+                       acc_att.roll,
+                       acc_att.pitch);
+         }
         }
       }
       else
