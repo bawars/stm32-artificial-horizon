@@ -1,10 +1,10 @@
 #ifndef ATTITUDE_H
 #define ATTITUDE_H
 
-#include "imu.h"
 #include "vec3/vec3.h"
 #include <math.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 #define RAD_TO_DEG 57.2957795f
 #define MIN_HORIZONTAL_G 0.05f  // ~3 degrees from vertical
@@ -16,6 +16,8 @@ typedef struct {
     bool roll_valid;
 } Attitude_deg;
 
-bool calculate_attitude(const imu_sample *sample,  Attitude_deg *attitude);
+bool calculate_attitude(const vec3 acc_g,  Attitude_deg *attitude);
+
+void attitude_init(Attitude_deg *attitude);
 
 #endif
