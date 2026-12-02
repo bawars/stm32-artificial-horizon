@@ -1,7 +1,17 @@
 #include "attitude.h"
 
+
+void attitude_accel_init(Attitude_deg *attitude)
+{
+    if (attitude != NULL) {
+        attitude->roll = 0.0f;
+        attitude->pitch = 0.0f;
+        attitude->roll_valid = false;
+    }
+}
+
 /* calculates roll and pitch angles in degrees from acceleromter data */
-bool calculate_attitude(const vec3 acc_g,  Attitude_deg *attitude)
+bool attitude_from_accel(const vec3 acc_g,  Attitude_deg *attitude)
 {
 
     if (!attitude){
@@ -25,11 +35,17 @@ bool calculate_attitude(const vec3 acc_g,  Attitude_deg *attitude)
     return true;
 }
 
-void attitude_init(Attitude_deg *attitude)
+
+bool attitude_from_gyro(const vec3 gyro_dps, float dt_s, Attitude_deg *attitude)
+/* compute roll and pitch values from integrating rotation rate over time (last reading) */
 {
-    if (attitude != NULL) {
-        attitude->roll = 0.0f;
-        attitude->pitch = 0.0f;
-        attitude->roll_valid = false;
-    }
+    if (!attitude || dt_s <= 0.0f){
+        return false;
+    } 
+
+    attitude->roll += (gyro_dps.x)*dt_s;
+    attitude->pitch += (gyro_dps.y)*dt_s;
+    attitude->roll_valid = true;
+
+    return true;
 }
