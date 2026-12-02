@@ -35,7 +35,8 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+/* Complementary filter weight (trial: 0.90f, 0.98f, 0.995f) */
+#define COMP_FILTER_ALPHA  0.98f
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -139,8 +140,10 @@ int main(void)
   imu_batch_init(&imu_batch);
   Attitude_deg acc_att;
   Attitude_deg gyro_att;
+  Attitude_deg filt_att;
   attitude_init(&acc_att);
   attitude_init(&gyro_att);
+  attitude_init(&filt_att);
 
   if (imu_init_status != HAL_OK)
   {
@@ -165,8 +168,7 @@ int main(void)
 
   /* USER CODE BEGIN BSP */
   printf("------------------------  NEW RUN STARTED ------------------------\r\n");
-  printf("time_ms,acc_x,acc_y,acc_z,gyro_x,gyro_y,gyro_z\r\n");
-  // printf("------------ ROLL deg/s, PITCH deg/s ----------------\r\n");
+  printf("time_ms,acc_roll,acc_pitch,gyro_roll,gyro_pitch,filt_roll,filt_pitch\r\n");
 
 
   /* debug clock timing vvals */
@@ -224,33 +226,36 @@ int main(void)
           // const float cyc_per_us = (float)SystemCoreClock / 1e6f;  /*  debug */ 
 
           attitude_from_accel(corrected.acc_g, &acc_att);
-          // printf("%lu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\r\n",
-        	// 	    (unsigned long)time_ms,
-          //       corrected.acc_g.x,
-          //       corrected.acc_g.y,
-          //       corrected.acc_g.z,
-          //       corrected.gyro_dps.x,
-          //       corrected.gyro_dps.y,
-          //       corrected.gyro_dps.z);
 
-          if (!has_prev_time){
+          if (!has_prev_time)
+          {
             prev_time_ms = time_ms;
             has_prev_time = true;
+
+            /* Initialize filtered estimate from first valid accelerometer reading */
+            if (acc_att.roll_valid)
+            {
+              filt_att = acc_att;
+            }
           }
+          else
+          {
+            // measure elapsed time
+            float dt_s = (float)(time_ms - prev_time_ms) / 1000.0f;
+            prev_time_ms = time_ms;
 
-          else {
-          //measure elapsed time
-          float dt_s = (time_ms - prev_time_ms)/1000.f;
-          prev_time_ms = time_ms;
-          attitude_from_gyro(corrected.gyro_dps, dt_s, &gyro_att);
+            attitude_from_gyro(corrected.gyro_dps, dt_s, &gyro_att);
+            attitude_complementary_update(&acc_att, corrected.gyro_dps, dt_s, COMP_FILTER_ALPHA, &filt_att);
 
-          printf("%lu,%.4f,%.4f,%.4f,%.4f\r\n",
-                       (unsigned long)time_ms,
-                       gyro_att.roll,
-                       gyro_att.pitch,
-                       acc_att.roll,
-                       acc_att.pitch);
-         }
+            printf("%lu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\r\n",
+                   (unsigned long)time_ms,
+                   acc_att.roll,
+                   acc_att.pitch,
+                   gyro_att.roll,
+                   gyro_att.pitch,
+                   filt_att.roll,
+                   filt_att.pitch);
+          }
         }
       }
       else

@@ -22,4 +22,11 @@ bool attitude_from_gyro(const vec3 gyro_dps, float dt_s, Attitude_deg *attitude)
 
 void attitude_init(Attitude_deg *attitude);
 
+
+bool attitude_complementary_update(const Attitude_deg *acc_att,
+                                   const vec3 gyro_dps,
+                                   float dt_s,
+                                   float alpha,
+                                   Attitude_deg *attitude);
+                                   
 #endif

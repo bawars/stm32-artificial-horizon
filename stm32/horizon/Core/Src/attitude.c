@@ -49,3 +49,46 @@ bool attitude_from_gyro(const vec3 gyro_dps, float dt_s, Attitude_deg *attitude)
 
     return true;
 }
+
+bool attitude_complementary_update(const Attitude_deg *acc_att,
+                                   const vec3 gyro_dps,
+                                   float dt_s,
+                                   float alpha,
+                                   Attitude_deg *attitude)
+/* fuses gyro prediction with accelerometer tilt using a complementary filter */
+{
+    if (!acc_att || !attitude || dt_s <= 0.0f) {
+        return false;
+    }
+
+    if (alpha < 0.0f || alpha > 1.0f) {
+        return false;
+    }
+
+    /* First run: start from the accelerometer angle */    
+    if (!attitude->roll_valid) {
+        if (!acc_att->roll_valid) {
+            return false;
+        }
+
+        *attitude = *acc_att;
+        return true;
+    }
+
+    /* Predict next angle from previous filtered estimate + gyro rate */
+    float pred_roll  = attitude->roll  + (gyro_dps.x * dt_s);
+    float pred_pitch = attitude->pitch + (gyro_dps.y * dt_s);
+
+    /* Blend gyro prediction toward accelerometer angle */
+    attitude->pitch = (alpha * pred_pitch) + ((1.0f - alpha) * acc_att->pitch);
+
+    if (acc_att->roll_valid) {
+        attitude->roll = (alpha * pred_roll) + ((1.0f - alpha) * acc_att->roll);
+    } 
+    else {
+    /* Use gyro roll only when accelerometer roll isn't valid */        
+        attitude->roll = pred_roll;
+    }
+
+    return true;
+}
