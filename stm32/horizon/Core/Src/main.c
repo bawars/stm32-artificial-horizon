@@ -26,6 +26,7 @@
 #include "imu.h"
 #include "imu_processing.h"
 #include "attitude.h"
+#include "display.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -35,7 +36,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-/* Complementary filter weight (trial: 0.90f, 0.98f, 0.995f) */
+/* Complementary filter weight */
 #define COMP_FILTER_ALPHA  0.98f
 /* USER CODE END PD */
 
@@ -59,7 +60,6 @@ UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 volatile bool sampling_due = false;
-
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -88,8 +88,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) //only for TIM2 righ
   if (htim != &htim2) return;
 
   sampling_due = true;
-
-};
+}
 
 /* USER CODE END 0 */
 
@@ -130,8 +129,29 @@ int main(void)
   MX_USART2_UART_Init();
   MX_TIM2_Init();
   MX_I2C1_Init();
-/* USER CODE BEGIN 2 */
+  /* USER CODE BEGIN 2 */
 
+  /* Probe OLED, bring panel up, light full screen, then clear dark */
+  HAL_StatusTypeDef oled_status = display_init(&hi2c1);
+  if (oled_status == HAL_OK)
+  {
+    uint8_t all_on = 0xA5;
+    oled_status = display_send_command(&hi2c1, &all_on, 1);
+  }
+  if (oled_status == HAL_OK)
+  {
+    HAL_Delay(500);
+    oled_status = display_clear(&hi2c1);
+  }
+
+  if (oled_status != HAL_OK)
+  {
+    printf("OLED init failed (HAL status = %d)\r\n", (int)oled_status);
+  }
+  else
+  {
+    printf("OLED init OK\r\n");
+  }
 
   // initialize IMU (WHO_AM_I, wake-up, accel +/-4g, gyro +/-500 deg/s)
   HAL_StatusTypeDef imu_init_status = imu_init(&hi2c1);
@@ -169,17 +189,7 @@ int main(void)
   /* USER CODE BEGIN BSP */
   printf("------------------------  NEW RUN STARTED ------------------------\r\n");
   printf("time_ms,acc_roll,acc_pitch,gyro_roll,gyro_pitch,filt_roll,filt_pitch\r\n");
-
-
-  /* debug clock timing vvals */
-  static uint32_t prev_start   = 0U;
-  static uint32_t shortest_gap = UINT32_MAX;
-  static uint32_t longest_gap  = 0U;
-  static bool     have_prev    = false;
-
-
   /* USER CODE END BSP */
-
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
@@ -195,25 +205,8 @@ int main(void)
     {
       sampling_due = false;
 
-      /* timestamp the sample instant */
-      uint32_t start = DWT->CYCCNT;
-
-      if (have_prev)
-      {
-        uint32_t gap = start - prev_start;
-
-        if (gap < shortest_gap) { shortest_gap = gap; }
-        if (gap > longest_gap)  { longest_gap  = gap; }
-      }
-      else
-      {
-        have_prev = true;
-      }
-      prev_start = start;
-
       imu_sample raw_sample = {0};
       uint32_t time_ms = HAL_GetTick();
-      // uint32_t start_dt = time_ms;
       HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &raw_sample);
 
       if (sample_status == HAL_OK)
@@ -223,8 +216,6 @@ int main(void)
         // fills above corrected struct
         if (imu_batch_step(&imu_batch, &raw_sample, &corrected))
         {
-          // const float cyc_per_us = (float)SystemCoreClock / 1e6f;  /*  debug */ 
-
           attitude_from_accel(corrected.acc_g, &acc_att);
 
           if (!has_prev_time)
@@ -244,17 +235,25 @@ int main(void)
             float dt_s = (float)(time_ms - prev_time_ms) / 1000.0f;
             prev_time_ms = time_ms;
 
-            attitude_from_gyro(corrected.gyro_dps, dt_s, &gyro_att);
-            attitude_complementary_update(&acc_att, corrected.gyro_dps, dt_s, COMP_FILTER_ALPHA, &filt_att);
+            if (dt_s > 0.0f)
+            {
+              attitude_from_gyro(corrected.gyro_dps, dt_s, &gyro_att);
+              attitude_complementary_update(&acc_att, corrected.gyro_dps, dt_s, COMP_FILTER_ALPHA, &filt_att);
+              if (dt_s > 0.0f)
+              {
+                attitude_from_gyro(corrected.gyro_dps, dt_s, &gyro_att);
+                attitude_complementary_update(&acc_att, corrected.gyro_dps, dt_s, COMP_FILTER_ALPHA, &filt_att);
 
-            printf("%lu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\r\n",
-                   (unsigned long)time_ms,
-                   acc_att.roll,
-                   acc_att.pitch,
-                   gyro_att.roll,
-                   gyro_att.pitch,
-                   filt_att.roll,
-                   filt_att.pitch);
+                printf("%lu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\r\n",
+                        (unsigned long)time_ms,
+                        acc_att.roll,
+                        acc_att.pitch,
+                        gyro_att.roll,
+                        gyro_att.pitch,
+                        filt_att.roll,
+                        filt_att.pitch);
+              }
+            }
           }
         }
       }
@@ -266,6 +265,7 @@ int main(void)
     /* USER CODE END 3 */
   }
 }
+
 /**
   * @brief System Clock Configuration
   * @retval None
