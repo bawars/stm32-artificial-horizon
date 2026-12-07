@@ -27,6 +27,7 @@
 #include "imu_processing.h"
 #include "attitude.h"
 #include "display.h"
+#include "horizon.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -131,17 +132,10 @@ int main(void)
   MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
 
-  /* Probe OLED, bring panel up, light full screen, then clear dark */
   HAL_StatusTypeDef oled_status = display_init(&hi2c1);
   if (oled_status == HAL_OK)
   {
-    uint8_t all_on = 0xA5;
-    oled_status = display_send_command(&hi2c1, &all_on, 1);
-  }
-  if (oled_status == HAL_OK)
-  {
-    HAL_Delay(500);
-    oled_status = display_clear(&hi2c1);
+    horizon_init();
   }
 
   if (oled_status != HAL_OK)
@@ -193,77 +187,98 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  uint32_t prev_time_ms = 0;
-  bool has_prev_time = false;
+uint32_t prev_time_ms = 0;
+bool has_prev_time = false;
 
-  while (1)
+const uint32_t cyc_per_us = SystemCoreClock / 1000000U;
+uint32_t prev_frame_cyc = DWT->CYCCNT;
+uint32_t frame_count = 0;
+
+while (1)
+{
+  /* USER CODE END WHILE */
+
+  /* USER CODE BEGIN 3 */
+  if (imu_init_status == HAL_OK && sampling_due)
   {
-    /* USER CODE END WHILE */
+    sampling_due = false;
 
-    /* USER CODE BEGIN 3 */
-    if (imu_init_status == HAL_OK && sampling_due)
+    imu_sample raw_sample = {0};
+    uint32_t time_ms = HAL_GetTick();
+    HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &raw_sample);
+
+    if (sample_status == HAL_OK)
     {
-      sampling_due = false;
+      imu_sample corrected = {0};
 
-      imu_sample raw_sample = {0};
-      uint32_t time_ms = HAL_GetTick();
-      HAL_StatusTypeDef sample_status = imu_read_sample(&hi2c1, &raw_sample);
-
-      if (sample_status == HAL_OK)
+      // fills above corrected struct
+      if (imu_batch_step(&imu_batch, &raw_sample, &corrected))
       {
-        imu_sample corrected = {0};
+        attitude_from_accel(corrected.acc_g, &acc_att);
 
-        // fills above corrected struct
-        if (imu_batch_step(&imu_batch, &raw_sample, &corrected))
+        if (!has_prev_time)
         {
-          attitude_from_accel(corrected.acc_g, &acc_att);
+          prev_time_ms = time_ms;
+          has_prev_time = true;
 
-          if (!has_prev_time)
+          /* Initialize filtered estimate from first valid accelerometer reading */
+          if (acc_att.roll_valid)
           {
-            prev_time_ms = time_ms;
-            has_prev_time = true;
-
-            /* Initialize filtered estimate from first valid accelerometer reading */
-            if (acc_att.roll_valid)
-            {
-              filt_att = acc_att;
-            }
+            filt_att = acc_att;
           }
-          else
+        }
+        else
+        {
+          // measure elapsed time
+          float dt_s = (float)(time_ms - prev_time_ms) / 1000.0f;
+          prev_time_ms = time_ms;
+
+          if (dt_s > 0.0f)
           {
-            // measure elapsed time
-            float dt_s = (float)(time_ms - prev_time_ms) / 1000.0f;
-            prev_time_ms = time_ms;
+            attitude_from_gyro(corrected.gyro_dps, dt_s, &gyro_att);
+            attitude_complementary_update(&acc_att, corrected.gyro_dps, dt_s, COMP_FILTER_ALPHA, &filt_att);
 
-            if (dt_s > 0.0f)
-            {
-              attitude_from_gyro(corrected.gyro_dps, dt_s, &gyro_att);
-              attitude_complementary_update(&acc_att, corrected.gyro_dps, dt_s, COMP_FILTER_ALPHA, &filt_att);
-              if (dt_s > 0.0f)
-              {
-                attitude_from_gyro(corrected.gyro_dps, dt_s, &gyro_att);
-                attitude_complementary_update(&acc_att, corrected.gyro_dps, dt_s, COMP_FILTER_ALPHA, &filt_att);
+            if (oled_status == HAL_OK)
+                        {
+                          if (BspButtonState == BUTTON_PRESSED)
+                          {
+                            BspButtonState = BUTTON_RELEASED;
+                            horizon_tare(filt_att.roll, filt_att.pitch);
+                          }
 
-                printf("%lu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\r\n",
-                        (unsigned long)time_ms,
-                        acc_att.roll,
-                        acc_att.pitch,
-                        gyro_att.roll,
-                        gyro_att.pitch,
-                        filt_att.roll,
-                        filt_att.pitch);
-              }
-            }
+                          horizon_render(filt_att.roll, filt_att.pitch);
+
+                          uint32_t i2c_start = DWT->CYCCNT;
+                          oled_status = display_flush(&hi2c1);
+                          uint32_t i2c_end = DWT->CYCCNT;
+
+                          uint32_t i2c_us = (i2c_end - i2c_start) / cyc_per_us;
+                          uint32_t frame_us = (i2c_end - prev_frame_cyc) / cyc_per_us;
+                          prev_frame_cyc = i2c_end;
+
+                          if (++frame_count >= 25U)
+                          {
+                            frame_count = 0;
+                            float fps = (frame_us > 0U) ? (1000000.0f / (float)frame_us) : 0.0f;
+                            printf("frame=%lu us (%.1f Hz), oled_i2c=%lu us, R=%.1f, P=%.1f\r\n",
+                                   (unsigned long)frame_us,
+                                   fps,
+                                   (unsigned long)i2c_us,
+                                   filt_att.roll,
+                                   filt_att.pitch);
+                          }
+                        }
           }
         }
       }
-      else
-      {
-        printf("IMU sample read failed (HAL status = %d)\r\n", (int)sample_status);
-      }
     }
-    /* USER CODE END 3 */
+    else
+    {
+      printf("IMU sample read failed (HAL status = %d)\r\n", (int)sample_status);
+    }
   }
+  /* USER CODE END 3 */
+}
 }
 
 /**
@@ -329,7 +344,7 @@ static void MX_I2C1_Init(void)
 
   /* USER CODE END I2C1_Init 1 */
   hi2c1.Instance = I2C1;
-  hi2c1.Init.ClockSpeed = 100000;
+  hi2c1.Init.ClockSpeed = 400000;
   hi2c1.Init.DutyCycle = I2C_DUTYCYCLE_2;
   hi2c1.Init.OwnAddress1 = 0;
   hi2c1.Init.AddressingMode = I2C_ADDRESSINGMODE_7BIT;
