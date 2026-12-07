@@ -96,3 +96,41 @@ void display_set_pixel(int16_t x, int16_t y, bool on)
 		framebuffer[idx] &= (uint8_t)~(1U << bit);
 	}
 }
+
+
+/* Updates the whole OLED screen by sending the framebuffer from STM32 RAM over I2C. */
+HAL_StatusTypeDef display_flush(I2C_HandleTypeDef *hi2c)
+{
+	if (!hi2c) {
+		return HAL_ERROR;
+	}
+
+	uint8_t window_cmds[] = { 0x21, 0x00, 0x7F, 0x22, 0x00, 0x07 }; // start at col0, page0, and use whole screen
+	HAL_StatusTypeDef status = display_send_command(hi2c, window_cmds, sizeof(window_cmds));
+	if (status != HAL_OK) {
+		return status;
+	}
+
+	return HAL_I2C_Mem_Write(hi2c,
+	                         DISP_I2C_ADDR_8BIT,
+	                         DISP_CTRL_BYTE_DATA,
+	                         I2C_MEMADD_SIZE_8BIT,
+	                         framebuffer,
+	                         sizeof(framebuffer),
+	                         DISP_I2C_TIMEOUT_MS);
+}
+
+/* Clears the framebuffer and sends the blank image to the OLED.
+ * Then tells the OLED to show the contents of its display RAM. */
+HAL_StatusTypeDef display_clear(I2C_HandleTypeDef *hi2c)
+{
+	display_clear_buffer();	// clear all 1024 bytes in MCU RAM
+
+	HAL_StatusTypeDef status = display_flush(hi2c);	// send the blank framebuffer over I2C and check retur nstatus
+	if (status != HAL_OK) {
+		return status;
+	}
+
+	uint8_t follow_ram = 0xA4;
+	return display_send_command(hi2c, &follow_ram, 1);
+}
