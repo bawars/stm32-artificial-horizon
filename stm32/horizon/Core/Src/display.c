@@ -7,9 +7,15 @@
 /* Device addressing & timing */
 #define DISP_I2C_ADDR_7BIT          0x3C
 #define DISP_I2C_ADDR_8BIT          (DISP_I2C_ADDR_7BIT << 1)
-#define DISP_I2C_TIMEOUT_MS         100U
+#define DISP_I2C_TIMEOUT_MS         250U
 #define DISP_CTRL_BYTE_CMD          0x00U
 #define DISP_CTRL_BYTE_DATA         0x40U
+
+#define DISP_PAGES                  (DISP_HEIGHT / 8U)
+#define DISP_BUF_SIZE               (DISP_WIDTH * DISP_PAGES)
+
+/* 1024-byte framebuffer in STM32 RAM (8 pages x 128 columns) */
+static uint8_t framebuffer[DISP_BUF_SIZE];
 
 HAL_StatusTypeDef display_probe(I2C_HandleTypeDef *hi2c)
 {
@@ -67,33 +73,26 @@ HAL_StatusTypeDef display_init(I2C_HandleTypeDef *hi2c)
 	return display_send_command(hi2c, init_cmds, sizeof(init_cmds));
 }
 
-/* Zero all 1024 bytes of GDDRAM and switch back to RAM output */
-HAL_StatusTypeDef display_clear(I2C_HandleTypeDef *hi2c)
+void display_clear_buffer(void)
 {
-	if (!hi2c) {
-		return HAL_ERROR;
+	memset(framebuffer, 0, sizeof(framebuffer)); // set bytes in framebuffer (in RAM) to 0
+}
+
+
+/* Set or clear one pixel in RAM */
+void display_set_pixel(int16_t x, int16_t y, bool on)
+{
+	if (x < 0 || x >= (int16_t)DISP_WIDTH || y < 0 || y >= (int16_t)DISP_HEIGHT) {
+		return;
 	}
 
-	uint8_t window_cmds[] = { 0x21, 0x00, 0x7F, 0x22, 0x00, 0x07 };
-	HAL_StatusTypeDef status = display_send_command(hi2c, window_cmds, sizeof(window_cmds));
-	if (status != HAL_OK) {
-		return status;
+	uint16_t page = (uint16_t)y / 8U;
+	uint8_t bit = (uint8_t)((uint16_t)y % 8U);
+	uint16_t idx = page * DISP_WIDTH + (uint16_t)x;
+
+	if (on) {
+		framebuffer[idx] |= (uint8_t)(1U << bit);
+	} else {
+		framebuffer[idx] &= (uint8_t)~(1U << bit);
 	}
-
-	uint8_t zero_buf[129] = {0};
-	zero_buf[0] = DISP_CTRL_BYTE_DATA;
-
-	for (uint8_t page = 0; page < 8; page++) {
-		status = HAL_I2C_Master_Transmit(hi2c,
-		                                 DISP_I2C_ADDR_8BIT,
-		                                 zero_buf,
-		                                 sizeof(zero_buf),
-		                                 DISP_I2C_TIMEOUT_MS);
-		if (status != HAL_OK) {
-			return status;
-		}
-	}
-
-	uint8_t follow_ram = 0xA4;
-	return display_send_command(hi2c, &follow_ram, 1);
 }
