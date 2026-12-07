@@ -4,6 +4,8 @@ An aircraft-style artificial horizon on an STM32 Nucleo-F446RE, written in C. An
 
 [![The artificial horizon on the OLED](docs/horizon.jpg)](https://youtu.be/rNoBVXRc5m4)
 
+▶ Click the image to watch the demo video.
+
 ## Highlights
 
 - **Drivers** for the MPU-6050 and the SSD1306 over I2C, built on the ST HAL.
