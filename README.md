@@ -2,9 +2,7 @@
 
 An aircraft-style artificial horizon on an STM32 Nucleo-F446RE, written in C. An MPU-6050 IMU measures acceleration and angular rate, a complementary filter estimates roll and pitch, and a 128×64 SSD1306 OLED shows a live horizon that follows the board.
 
-![The artificial horizon on the OLED](docs/horizon.jpg)
-
-<!-- paste the GitHub video link here -->
+[![The artificial horizon on the OLED](docs/horizon.jpg)](https://youtu.be/rNoBVXRc5m4)
 
 ## Highlights
 
