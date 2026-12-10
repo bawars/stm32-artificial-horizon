@@ -1,8 +1,10 @@
 # STM32 Artificial Horizon
 
-![The OLED horizon moves as the board tilts by hand](docs/horizon-demo.gif)
-
-[Watch the full demo on YouTube](https://youtu.be/rNoBVXRc5m4)
+<p align="center">
+  <img src="docs/horizon-demo.gif" width="720" alt="The OLED horizon moves as the board tilts by hand">
+  <br>
+  <a href="https://youtu.be/rNoBVXRc5m4">Watch the full demo on YouTube</a>
+</p>
 
 I built an aircraft-style artificial horizon in C on an STM32 Nucleo-F446RE. An MPU-6050 IMU supplies accelerometer and gyroscope readings, a complementary filter estimates roll and pitch, and a 128×64 SSD1306 OLED shows the horizon in real time.
 
